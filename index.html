@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Trace Block Game</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #111111;
+      --muted: #666666;
+      --line: #d9d9d9;
+      --danger: #c62828;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      justify-content: center;
+      min-height: 100svh;
+    }
+    .app {
+      width: min(100vw, 520px);
+      min-height: 100svh;
+      display: flex;
+      flex-direction: column;
+      padding: 10px 10px 14px;
+      gap: 10px;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border: 2px solid var(--fg);
+      border-radius: 14px;
+      padding: 10px 12px;
+      font-weight: 700;
+      background: #fff;
+    }
+    .meta {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      font-size: 14px;
+    }
+    .meta span small {
+      display: block;
+      color: var(--muted);
+      font-weight: 600;
+      font-size: 11px;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    .btn-inline {
+      border: 2px solid var(--fg);
+      background: #fff;
+      color: var(--fg);
+      border-radius: 999px;
+      padding: 8px 12px;
+      font-size: 14px;
+      font-weight: 700;
+    }
+    .btn-inline:active { transform: scale(0.98); }
+    .board-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      border: 2px solid var(--fg);
+      border-radius: 18px;
+      overflow: hidden;
+      background: #fff;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      background: #fff;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+      background: rgba(255,255,255,0.88);
+    }
+    .panel {
+      width: min(100%, 340px);
+      border: 2px solid var(--fg);
+      border-radius: 18px;
+      background: #fff;
+      padding: 18px 16px;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.08);
+    }
+    .panel h1 {
+      margin: 0 0 10px;
+      font-size: 24px;
+    }
+    .panel p {
+      margin: 0 0 8px;
+      color: #222;
+      line-height: 1.55;
+      font-size: 14px;
+    }
+    .panel .sub {
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 14px;
+      flex-wrap: wrap;
+    }
+    .btn {
+      min-width: 110px;
+      border: 2px solid var(--fg);
+      background: var(--fg);
+      color: #fff;
+      border-radius: 14px;
+      padding: 12px 16px;
+      font-size: 16px;
+      font-weight: 800;
+    }
+    .btn.secondary {
+      background: #fff;
+      color: var(--fg);
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .control-btn {
+      border: 2px solid var(--fg);
+      border-radius: 18px;
+      background: #fff;
+      color: var(--fg);
+      height: 72px;
+      font-size: 28px;
+      font-weight: 900;
+      touch-action: manipulation;
+      user-select: none;
+    }
+    .control-btn:active {
+      background: var(--fg);
+      color: #fff;
+      transform: scale(0.985);
+    }
+    .caption {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.4;
+      padding: 0 6px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="topbar">
+      <div class="meta">
+        <span><small>Score</small><strong id="score">0</strong></span>
+        <span><small>Length</small><strong id="length">3</strong></span>
+        <span><small>Speed</small><strong id="speed">1.0x</strong></span>
+      </div>
+      <button id="restartTop" class="btn-inline" type="button">やり直し</button>
+    </div>
+
+    <div class="board-wrap">
+      <canvas id="game"></canvas>
+      <div id="overlay" class="overlay">
+        <div class="panel">
+          <h1>Trace Block</h1>
+          <p>黒いブロックが自動で進みます。</p>
+          <p>下の左右ボタンで、先頭ブロックを90°ずつ曲げてください。</p>
+          <p>壁か自分の体に当たるとゲームオーバーです。</p>
+          <p class="sub">一定時間ごとに1ブロック増えて、少しずつ速くなります。</p>
+          <div class="actions">
+            <button id="startBtn" class="btn" type="button">スタート</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="leftBtn" class="control-btn" type="button" aria-label="左に曲がる">↺</button>
+      <button id="rightBtn" class="control-btn" type="button" aria-label="右に曲がる">↻</button>
+    </div>
+    <div class="caption">左ボタンで左折、右ボタンで右折。キーボードは ← → / A D に対応。</div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('game');
+    const ctx = canvas.getContext('2d');
+    const overlay = document.getElementById('overlay');
+    const startBtn = document.getElementById('startBtn');
+    const restartTop = document.getElementById('restartTop');
+    const leftBtn = document.getElementById('leftBtn');
+    const rightBtn = document.getElementById('rightBtn');
+    const scoreEl = document.getElementById('score');
+    const lengthEl = document.getElementById('length');
+    const speedEl = document.getElementById('speed');
+
+    const CELL = 20;
+    let cols = 0;
+    let rows = 0;
+    let segments = [];
+    let direction = { x: 1, y: 0 };
+    let pendingTurn = null;
+    let moveTimer = 0;
+    let growTimer = 0;
+    let speedTimer = 0;
+    let scoreTimer = 0;
+    let moveInterval = 180;
+    let running = false;
+    let gameOver = false;
+    let score = 0;
+    let animationId = null;
+    let lastTs = 0;
+
+    const INITIAL_LENGTH = 3;
+    const GROW_INTERVAL = 2200;
+    const SPEEDUP_INTERVAL = 5000;
+    const SPEEDUP_FACTOR = 0.94;
+    const MIN_INTERVAL = 80;
+
+    function resizeCanvas() {
+      const wrap = canvas.parentElement;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = wrap.clientWidth;
+      const h = wrap.clientHeight;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      cols = Math.floor(w / CELL);
+      rows = Math.floor(h / CELL);
+      draw();
+    }
+
+    function resetGame() {
+      cancelAnimationFrame(animationId);
+      animationId = null;
+      lastTs = 0;
+      moveTimer = 0;
+      growTimer = 0;
+      speedTimer = 0;
+      scoreTimer = 0;
+      moveInterval = 180;
+      score = 0;
+      gameOver = false;
+      running = false;
+      pendingTurn = null;
+      direction = { x: 1, y: 0 };
+
+      const startX = Math.max(4, Math.floor(cols / 3));
+      const startY = Math.max(4, Math.floor(rows / 2));
+      segments = [];
+      for (let i = 0; i < INITIAL_LENGTH; i++) {
+        segments.push({ x: startX - i, y: startY });
+      }
+      updateHud();
+      overlay.innerHTML = `
+        <div class="panel">
+          <h1>Trace Block</h1>
+          <p>黒いブロックが自動で進みます。</p>
+          <p>下の左右ボタンで、先頭ブロックを90°ずつ曲げてください。</p>
+          <p>壁か自分の体に当たるとゲームオーバーです。</p>
+          <p class="sub">一定時間ごとに1ブロック増えて、少しずつ速くなります。</p>
+          <div class="actions">
+            <button id="startBtn2" class="btn" type="button">スタート</button>
+          </div>
+        </div>`;
+      document.getElementById('startBtn2').addEventListener('click', startGame);
+      overlay.style.display = 'flex';
+      draw();
+    }
+
+    function startGame() {
+      if (gameOver) return;
+      overlay.style.display = 'none';
+      running = true;
+      lastTs = 0;
+      animationId = requestAnimationFrame(loop);
+    }
+
+    function endGame() {
+      running = false;
+      gameOver = true;
+      overlay.innerHTML = `
+        <div class="panel">
+          <h1 style="margin-bottom:6px;">Game Over</h1>
+          <p>スコア: <strong>${score}</strong></p>
+          <p>最終の長さ: <strong>${segments.length}</strong></p>
+          <p class="sub">壁か自分の体にぶつかりました。</p>
+          <div class="actions">
+            <button id="retryBtn" class="btn" type="button">もう一回</button>
+          </div>
+        </div>`;
+      document.getElementById('retryBtn').addEventListener('click', () => {
+        resetGame();
+      });
+      overlay.style.display = 'flex';
+      draw();
+    }
+
+    function updateHud() {
+      scoreEl.textContent = score;
+      lengthEl.textContent = segments.length;
+      speedEl.textContent = (180 / moveInterval).toFixed(1) + 'x';
+    }
+
+    function queueTurn(dir) {
+      if (!running) return;
+      const left = { x: -direction.y, y: direction.x };
+      const right = { x: direction.y, y: -direction.x };
+      pendingTurn = dir === 'left' ? left : right;
+    }
+
+    function step() {
+      if (pendingTurn) {
+        direction = pendingTurn;
+        pendingTurn = null;
+      }
+
+      const head = segments[0];
+      const next = { x: head.x + direction.x, y: head.y + direction.y };
+
+      if (next.x < 0 || next.y < 0 || next.x >= cols || next.y >= rows) {
+        endGame();
+        return;
+      }
+
+      for (let i = 0; i < segments.length; i++) {
+        if (segments[i].x === next.x && segments[i].y === next.y) {
+          endGame();
+          return;
+        }
+      }
+
+      segments.unshift(next);
+      segments.pop();
+      draw();
+    }
+
+    function grow() {
+      const tail = segments[segments.length - 1];
+      segments.push({ x: tail.x, y: tail.y });
+      updateHud();
+    }
+
+    function drawGrid() {
+      ctx.save();
+      ctx.strokeStyle = '#efefef';
+      ctx.lineWidth = 1;
+      for (let x = 0; x <= cols; x++) {
+        ctx.beginPath();
+        ctx.moveTo(x * CELL + 0.5, 0);
+        ctx.lineTo(x * CELL + 0.5, rows * CELL);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= rows; y++) {
+        ctx.beginPath();
+        ctx.moveTo(0, y * CELL + 0.5);
+        ctx.lineTo(cols * CELL, y * CELL + 0.5);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawSegments() {
+      for (let i = segments.length - 1; i >= 0; i--) {
+        const s = segments[i];
+        const x = s.x * CELL;
+        const y = s.y * CELL;
+        ctx.fillStyle = '#111';
+        ctx.fillRect(x + 1.5, y + 1.5, CELL - 3, CELL - 3);
+      }
+      if (segments[0]) {
+        const h = segments[0];
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(h.x * CELL + 5, h.y * CELL + 5, CELL - 10, CELL - 10);
+      }
+    }
+
+    function draw() {
+      const w = canvas.clientWidth;
+      const h = canvas.clientHeight;
+      ctx.clearRect(0, 0, w, h);
+      drawGrid();
+      drawSegments();
+    }
+
+    function loop(ts) {
+      if (!running) return;
+      if (!lastTs) lastTs = ts;
+      const dt = ts - lastTs;
+      lastTs = ts;
+
+      moveTimer += dt;
+      growTimer += dt;
+      speedTimer += dt;
+      scoreTimer += dt;
+
+      while (moveTimer >= moveInterval && running) {
+        moveTimer -= moveInterval;
+        step();
+      }
+      while (growTimer >= GROW_INTERVAL && running) {
+        growTimer -= GROW_INTERVAL;
+        grow();
+      }
+      while (speedTimer >= SPEEDUP_INTERVAL && running) {
+        speedTimer -= SPEEDUP_INTERVAL;
+        moveInterval = Math.max(MIN_INTERVAL, moveInterval * SPEEDUP_FACTOR);
+        updateHud();
+      }
+      while (scoreTimer >= 250 && running) {
+        scoreTimer -= 250;
+        score += 1;
+        updateHud();
+      }
+
+      animationId = requestAnimationFrame(loop);
+    }
+
+    startBtn.addEventListener('click', startGame);
+    restartTop.addEventListener('click', resetGame);
+    leftBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); queueTurn('left'); });
+    rightBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); queueTurn('right'); });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') queueTurn('left');
+      if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') queueTurn('right');
+      if ((e.key === ' ' || e.key === 'Enter') && !running && !gameOver) startGame();
+      if (e.key.toLowerCase() === 'r') resetGame();
+    });
+
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      if (!running) draw();
+    });
+
+    resizeCanvas();
+    resetGame();
+  </script>
+</body>
+</html>
